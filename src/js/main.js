@@ -39,13 +39,17 @@ function startGame() {
 
 if ( actionBtn ) actionBtn.addEventListener( 'click', startGame );
 
-function loop() {
+let lastFrameTime = null;
+
+function loop( timestamp ) {
   frame++;
   if ( game.state === 'playing' ) {
-    update( game );
+    const deltaMs = lastFrameTime === null ? 0 : timestamp - lastFrameTime;
+    update( game, deltaMs );
     if ( game.state === 'won' ) showOverlay( 'GANASTE', 'win', 'Reiniciar' );
     else if ( game.state === 'lost' ) showOverlay( 'PERDISTE', 'lose', 'Reiniciar' );
   }
+  lastFrameTime = game.state === 'playing' ? timestamp : null;
   draw( ctx, game, frame );
   requestAnimationFrame( loop );
 }

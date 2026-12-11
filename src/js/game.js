@@ -42,6 +42,11 @@ function createGame() {
       dir: 'up',
       speed: GHOST_SPEED,
       kind: g.kind,
+      corner: g.corner ? { ...g.corner } : null,
+      mode: 'chase',
+      modeElapsedMs: 0,
+      target: null,
+      targetElapsedMs: 0,
     } ) ),
   };
 }
@@ -110,6 +115,67 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
+function wrapX( x, width, y ) {
+  if ( y === TUNNEL_ROW && x < 0 ) return width - 1;
+  if ( y === TUNNEL_ROW && x >= width ) return 0;
+  return x;
+}
+
+function ghostNeighbors( grid, x, y ) {
+  const width = grid[ 0 ].length;
+  return Object.keys( DIRS ).filter( ( dir ) => {
+    const d = DIRS[ dir ];
+    return !isWall( grid, wrapX( x + d.x, width, y + d.y ), y + d.y, 'ghost' );
+  } ).map( ( dir ) => {
+    const d = DIRS[ dir ];
+    return { x: wrapX( x + d.x, width, y + d.y ), y: y + d.y, dir };
+  } );
+}
+
+function findPathStep( grid, start, target ) {
+  const key = ( p ) => p.x + ',' + p.y;
+  const queue = [ { x: start.x, y: start.y, firstDir: null } ];
+  const visited = new Set( [ key( start ) ] );
+  for ( let head = 0; head < queue.length; head++ ) {
+    const current = queue[ head ];
+    if ( current.x === target.x && current.y === target.y ) return current.firstDir;
+    for ( const next of ghostNeighbors( grid, current.x, current.y ) ) {
+      const nextKey = key( next );
+      if ( visited.has( nextKey ) ) continue;
+      visited.add( nextKey );
+      queue.push( { ...next, firstDir: current.firstDir || next.dir } );
+    }
+  }
+  return null;
+}
+
+function nearestWalkableTarget( grid, target ) {
+  const width = grid[ 0 ].length;
+  const height = grid.length;
+  const candidates = [];
+  for ( let y = 0; y < height; y++ ) {
+    for ( let x = 0; x < width; x++ ) {
+      if ( !isWall( grid, x, y, 'ghost' ) ) {
+        candidates.push( { x, y, distance: Math.abs( x - target.x ) + Math.abs( y - target.y ) } );
+      }
+    }
+  }
+  candidates.sort( ( a, b ) => a.distance - b.distance );
+  return candidates[ 0 ] || null;
+}
+
+function chooseRandomTarget( game, g ) {
+  const candidates = [];
+  for ( let y = 0; y < game.grid.length; y++ ) {
+    for ( let x = 0; x < game.grid[ 0 ].length; x++ ) {
+      if ( !isWall( game.grid, x, y, 'ghost' ) && ( x !== Math.round( g.x ) || y !== Math.round( g.y ) ) ) {
+        candidates.push( { x, y } );
+      }
+    }
+  }
+  g.target = candidates.length ? candidates[ Math.floor( Math.random() * candidates.length ) ] : null;
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
@@ -120,25 +186,20 @@ function decideGhost( game, g ) {
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
-    }
-    g.dir = best;
-  } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+  let target = null;
+  if ( g.kind === 'hunter' || ( g.kind === 'patroller' && g.mode === 'chase' ) ) {
+    target = { x: Math.round( p.x ), y: Math.round( p.y ) };
+  } else if ( g.kind === 'ambusher' ) {
+    const d = DIRS[ p.dir ];
+    const intended = { x: Math.round( p.x ) + d.x * 4, y: Math.round( p.y ) + d.y * 4 };
+    target = isWall( grid, intended.x, intended.y, 'ghost' ) ? nearestWalkableTarget( grid, intended ) : intended;
+  } else if ( g.kind === 'patroller' ) {
+    target = g.corner;
+  } else if ( g.kind === 'erratic' ) {
+    target = g.target;
   }
+  const step = target && findPathStep( grid, { x: Math.round( g.x ), y: Math.round( g.y ) }, target );
+  g.dir = step && choices.includes( step ) ? step : choices[ Math.floor( Math.random() * choices.length ) ];
 }
 
 function moveGhost( game, g ) {
@@ -175,7 +236,24 @@ function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
 
-function update( game ) {
+function update( game, deltaMs ) {
+  const elapsed = Math.min( Math.max( deltaMs || 0, 0 ), 100 );
+  for ( const g of game.ghosts ) {
+    if ( g.kind === 'patroller' ) {
+      g.modeElapsedMs += elapsed;
+      const duration = g.mode === 'chase' ? 7000 : 3000;
+      if ( g.modeElapsedMs >= duration ) {
+        g.modeElapsedMs %= duration;
+        g.mode = g.mode === 'chase' ? 'patrol' : 'chase';
+      }
+    } else if ( g.kind === 'erratic' ) {
+      g.targetElapsedMs += elapsed;
+      if ( !g.target || g.targetElapsedMs >= 2000 ) {
+        g.targetElapsedMs %= 2000;
+        chooseRandomTarget( game, g );
+      }
+    }
+  }
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
