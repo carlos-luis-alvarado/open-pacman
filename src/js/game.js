@@ -42,6 +42,8 @@ function createGame() {
       dir: 'up',
       speed: GHOST_SPEED,
       kind: g.kind,
+      releaseAtMs: GHOST_STARTS.indexOf( g ) * 1000,
+      released: GHOST_STARTS.indexOf( g ) === 0,
       corner: g.corner ? { ...g.corner } : null,
       mode: 'chase',
       modeElapsedMs: 0,
@@ -229,7 +231,9 @@ function resetPositions( game ) {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
+    g.released = i === 0;
   } );
+  game.elapsedPlayingMs = 0;
 }
 
 function collides( a, b ) {
@@ -238,7 +242,9 @@ function collides( a, b ) {
 
 function update( game, deltaMs ) {
   const elapsed = Math.min( Math.max( deltaMs || 0, 0 ), 100 );
+  game.elapsedPlayingMs = ( game.elapsedPlayingMs || 0 ) + elapsed;
   for ( const g of game.ghosts ) {
+    g.released = game.elapsedPlayingMs >= g.releaseAtMs;
     if ( g.kind === 'patroller' ) {
       g.modeElapsedMs += elapsed;
       const duration = g.mode === 'chase' ? 7000 : 3000;
@@ -255,9 +261,10 @@ function update( game, deltaMs ) {
     }
   }
   movePacman( game );
-  game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+  game.ghosts.forEach( ( g ) => { if ( g.released ) moveGhost( game, g ); } );
 
   for ( const g of game.ghosts ) {
+    if ( !g.released ) continue;
     if ( collides( game.pacman, g ) ) {
       game.lives--;
       if ( game.lives <= 0 ) {

@@ -10,6 +10,7 @@
 **In:**
 
 - Configurar cuatro fantasmas con apariciones distintas dentro de la casa y conservar sus colores actuales: rojo, cian, rosa y naranja.
+- Liberar los fantasmas de la casa escalonadamente, uno cada 1.000 ms.
 - Implementar cuatro comportamientos: cazador agresivo, emboscador, patrullero y errático.
 - Navegar el laberinto por rutas válidas, respetando paredes, la puerta transitable para fantasmas y el túnel horizontal.
 - Medir los ciclos de comportamiento usando tiempo real transcurrido.
@@ -19,7 +20,7 @@
 
 - Cambios en la apariencia, colores o animaciones de los fantasmas.
 - Velocidades individuales, potenciadores o estados de vulnerabilidad de fantasmas.
-- Dificultad configurable, niveles adicionales o salida escalonada de la casa.
+- Dificultad configurable o niveles adicionales.
 - Persistencia, cambios de interfaz y controles distintos de los existentes.
 
 ## Data model
@@ -35,7 +36,7 @@ const GHOST_STARTS = [
 ];
 ```
 
-El estado de cada fantasma en `game.ghosts` incluye `x`, `y`, `dir`, `speed`, `kind`, y los datos necesarios para su estrategia: `corner` para el patrullero, `mode` y `modeElapsedMs` para el ciclo de patrulla, y `target` y `targetElapsedMs` para el errático. Los temporizadores comienzan en cero al crear o reiniciar la partida.
+El estado de cada fantasma en `game.ghosts` incluye `x`, `y`, `dir`, `speed`, `kind`, y los datos necesarios para su estrategia: `corner` para el patrullero, `mode` y `modeElapsedMs` para el ciclo de patrulla, y `target` y `targetElapsedMs` para el errático. `releaseAtMs` determina cuándo sale de la casa (0, 1.000, 2.000 y 3.000 ms); los temporizadores comienzan en cero al crear o reiniciar la partida.
 
 La firma de actualización pasa a ser `update(game, deltaMs)`. `deltaMs` es el tiempo transcurrido en milisegundos entre cuadros de animación.
 
@@ -43,7 +44,7 @@ Coordenadas: origen arriba a la izquierda; los objetivos y posiciones se expresa
 
 ## Implementation plan
 
-1. **Configurar los cuatro fantasmas.** Actualizar `GHOST_STARTS` en `src/js/maze.js` con cuatro celdas distintas de la casa y sus estrategias. Inicializar en `createGame()` los campos de comportamiento requeridos, conservando la copia del laberinto y las reglas de reinicio. Verificación manual: abrir la página y comprobar que la partida carga sin errores.
+1. **Configurar los cuatro fantasmas.** Actualizar `GHOST_STARTS` en `src/js/maze.js` con cuatro celdas distintas de la casa y sus estrategias. Inicializar en `createGame()` los campos de comportamiento requeridos y liberar uno cada segundo, conservando la copia del laberinto y las reglas de reinicio. Verificación manual: confirmar que salen en intervalos de un segundo.
 2. **Añadir navegación por rutas.** En `src/js/game.js`, implementar búsqueda de ruta por celdas transitables, incluyendo el cruce del túnel. Usarla para elegir el siguiente giro del cazador, que apunta a Pac-Man, y del emboscador, que apunta cuatro celdas delante de la dirección actual de Pac-Man. Si el objetivo previsto del emboscador es una pared o está fuera del laberinto, usar la celda transitable más cercana al objetivo; si no se encuentra ruta, elegir un movimiento legal. Verificación manual: iniciar y recorrer el laberinto comprobando que los fantasmas no atraviesan paredes.
 3. **Implementar patrulla y movimiento errático.** El patrullero alterna `chase` durante 7.000 ms y `patrol` durante 3.000 ms; en patrulla se dirige a la esquina fija (26,1). El errático elige un objetivo transitable distinto al actual cada 2.000 ms y lo alcanza por una ruta válida. Verificación manual: observar la alternancia del patrullero y los cambios periódicos del errático.
 4. **Integrar el tiempo real.** Actualizar el bucle de `src/js/main.js` para calcular el delta de `requestAnimationFrame` y pasarlo a `update(game, deltaMs)`. Evitar que el tiempo pasado en pantallas de inicio, victoria o derrota se acumule como tiempo de comportamiento. Verificación manual: iniciar, jugar y reiniciar; confirmar que las estrategias temporizadas siguen sus intervalos.
@@ -52,6 +53,7 @@ Coordenadas: origen arriba a la izquierda; los objetivos y posiciones se expresa
 
 - [ ] La partida carga sin errores en la consola y muestra cuatro fantasmas con los colores rojo, cian, rosa y naranja.
 - [ ] Los cuatro fantasmas comienzan en celdas distintas de la casa y vuelven a esas celdas al perder una vida.
+- [ ] Los fantasmas salen escalonadamente de la casa en intervalos de 1.000 ms.
 - [ ] El cazador selecciona una ruta válida hacia Pac-Man y recalcula su siguiente paso en los cruces.
 - [ ] El emboscador apunta cuatro celdas delante de Pac-Man; un objetivo bloqueado o fuera del laberinto se sustituye por una celda transitable cercana.
 - [ ] El patrullero alterna 7 segundos de persecución y 3 segundos hacia la esquina (26,1), medidos con tiempo real.
@@ -68,8 +70,9 @@ Coordenadas: origen arriba a la izquierda; los objetivos y posiciones se expresa
 - **Sí:** el emboscador apunta cuatro celdas delante de Pac-Man, con ajuste cuando la celda no es transitable. Esto define un comportamiento distinto sin cambiar las reglas de movimiento de Pac-Man.
 - **Sí:** patrulla en intervalos de 7.000/3.000 ms y errático con selección cada 2.000 ms. Los intervalos en milisegundos no dependen de una frecuencia fija de cuadros.
 - **Sí:** mantener colores existentes, velocidades compartidas y reglas de colisión. El alcance se centra en cantidad y estrategia de fantasmas.
+- **Sí:** liberar los fantasmas en intervalos de un segundo para escalonar su salida de la casa.
 - **No:** conservar la selección completamente aleatoria como estrategia final. No proporciona un objetivo verificable ni garantiza navegación útil.
-- **No:** añadir arte, potenciadores o fases de liberación de la casa. Son cambios independientes del comportamiento solicitado.
+- **No:** añadir arte o potenciadores. Son cambios independientes del comportamiento solicitado.
 
 ## Risks
 
@@ -84,4 +87,3 @@ Coordenadas: origen arriba a la izquierda; los objetivos y posiciones se expresa
 - Cambios visuales o nuevos colores para los fantasmas.
 - Potenciadores, vulnerabilidad, velocidades individuales o dificultad configurable.
 - Niveles adicionales, persistencia, multijugador o controles nuevos.
-- Salida escalonada de la casa.
