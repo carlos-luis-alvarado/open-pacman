@@ -79,6 +79,34 @@ function drawDots( ctx, grid ) {
   }
 }
 
+function drawCherries( ctx, grid ) {
+  for ( let y = 0; y < grid.length; y++ ) {
+    for ( let x = 0; x < grid[ 0 ].length; x++ ) {
+      if ( grid[ y ][ x ] !== 4 ) continue;
+      const { cx, cy } = cellCenter( x, y );
+
+      ctx.strokeStyle = '#42d66b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo( cx, cy + 1 );
+      ctx.quadraticCurveTo( cx + 1, cy - 5, cx + 4, cy - 7 );
+      ctx.moveTo( cx + 1, cy + 1 );
+      ctx.quadraticCurveTo( cx + 1, cy - 4, cx - 3, cy - 6 );
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff3030';
+      ctx.beginPath();
+      ctx.arc( cx - 2, cy + 2, 2.5, 0, Math.PI * 2 );
+      ctx.arc( cx + 3, cy + 2, 2.5, 0, Math.PI * 2 );
+      ctx.fill();
+      ctx.fillStyle = '#42d66b';
+      ctx.beginPath();
+      ctx.ellipse( cx + 4, cy - 6, 2.5, 1.2, -0.5, 0, Math.PI * 2 );
+      ctx.fill();
+    }
+  }
+}
+
 function drawPacman( ctx, p, frame ) {
   const { cx, cy } = cellCenter( p.x, p.y );
   let rot = 0;
@@ -157,8 +185,14 @@ function draw( ctx, game, frame ) {
   drawWalls( ctx, grid );
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
+  drawCherries( ctx, grid );
   drawPacman( ctx, game.pacman, frame );
-  game.ghosts.forEach( ( g, i ) => drawGhost( ctx, g, GHOST_COLORS[ i ] || '#ff0000' ) );
+  game.ghosts.forEach( ( g, i ) => {
+    const color = g.vulnerable
+      ? ( Math.floor( frame / 8 ) % 2 === 0 ? '#2121ff' : '#ffffff' )
+      : GHOST_COLORS[ i ] || '#ff0000';
+    drawGhost( ctx, g, color );
+  } );
   drawHUD( ctx, game, W );
 }
 

@@ -12,6 +12,8 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const POWER_MODE_DURATION_MS = 5000;
+const GHOST_EAT_SCORE = 20;
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -28,6 +30,7 @@ function createGame() {
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    powerModeRemainingMs: 0,
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -49,6 +52,7 @@ function createGame() {
       modeElapsedMs: 0,
       target: null,
       targetElapsedMs: 0,
+      vulnerable: false,
     } ) ),
   };
 }
@@ -101,11 +105,14 @@ function movePacman( game ) {
       p.dir = p.nextDir;
       p.nextDir = null;
     }
-    // Comer dot.
+    // Comer punto o cereza de poder.
     if ( grid[ p.y ][ p.x ] === 2 ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+    } else if ( grid[ p.y ][ p.x ] === 4 ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.powerModeRemainingMs += POWER_MODE_DURATION_MS;
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -243,6 +250,7 @@ function collides( a, b ) {
 function update( game, deltaMs ) {
   const elapsed = Math.min( Math.max( deltaMs || 0, 0 ), 100 );
   game.elapsedPlayingMs = ( game.elapsedPlayingMs || 0 ) + elapsed;
+  game.powerModeRemainingMs = Math.max( 0, game.powerModeRemainingMs - elapsed );
   for ( const g of game.ghosts ) {
     g.released = game.elapsedPlayingMs >= g.releaseAtMs;
     if ( g.kind === 'patroller' ) {
@@ -261,11 +269,22 @@ function update( game, deltaMs ) {
     }
   }
   movePacman( game );
+  for ( const g of game.ghosts ) {
+    g.vulnerable = game.powerModeRemainingMs > 0;
+  }
   game.ghosts.forEach( ( g ) => { if ( g.released ) moveGhost( game, g ); } );
 
   for ( const g of game.ghosts ) {
     if ( !g.released ) continue;
     if ( collides( game.pacman, g ) ) {
+      if ( g.vulnerable ) {
+        game.score += GHOST_EAT_SCORE;
+        const start = GHOST_STARTS[ game.ghosts.indexOf( g ) ];
+        g.x = start.x;
+        g.y = start.y;
+        g.dir = 'up';
+        continue;
+      }
       game.lives--;
       if ( game.lives <= 0 ) {
         game.state = 'lost';
